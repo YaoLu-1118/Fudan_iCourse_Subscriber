@@ -32,9 +32,18 @@ USER_AGENT = (
 #    custom_1 使用 CUSTOM_PROVIDER_1_API_KEY，custom_2 使用 CUSTOM_PROVIDER_2_API_KEY。
 #    本地运行时设置同名环境变量。不要把 API Key 写进代码。
 # 缺少密钥、地址或模型时自动跳过。将 models 设为 [] 即可停用该供应商。
+# Courses allowed to fall back to paid providers after free quota is unavailable.
+# Any other course stops the run before a paid provider is called.
+PAID_API_ALLOWED_COURSES = frozenset(
+    c.strip()
+    for c in os.environ.get("PAID_API_ALLOWED_COURSES", "40102").split(",")
+    if c.strip()
+)
+
 MODEL_PROVIDERS: list[dict] = [
     {
         "name": "modelscope",
+        "free_quota": True,
         "api_key_env": "DASHSCOPE_API_KEY",
         "base_url_env": "DASHSCOPE_BASE_URL",
         "default_base_url": "https://api-inference.modelscope.cn/v1/",
@@ -45,6 +54,7 @@ MODEL_PROVIDERS: list[dict] = [
     },
     {
         "name": "deepseek",
+        "free_quota": False,
         "api_key_env": "DEEPSEEK_API_KEY",
         "base_url_env": "DEEPSEEK_BASE_URL",
         "default_base_url": "https://api.deepseek.com/v1",
@@ -107,6 +117,7 @@ def resolve_model_providers() -> list[dict]:
             continue
         entry = {
             "name": p["name"],
+            "free_quota": bool(p.get("free_quota", False)),
             "api_key": api_key,
             "base_url": base_url,
             "models": models,
