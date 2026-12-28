@@ -1,0 +1,22 @@
+name: Continue Guarded Run
+
+on:
+  workflow_run:
+    workflows: ["Single Run"]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  dispatch-check:
+    if: >
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.id == github.repository_id
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start free-first check for remaining courses
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run check.yml --repo "$GITHUB_REPOSITORY" --ref main
