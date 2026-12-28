@@ -67,6 +67,10 @@ SYSTEM_PROMPT= r"""你是一个专业的课程助教。你的任务是根据用�
    - 同时，需要注意的是，由于该平台以屏幕截图的方式记录ppt，因此，尽管我们提供的ocr版本已经尽最大努力进行了清洗，你收到的ppt仍然可能有无关网页、导航栏、桌面或系统页面等无关噪音。这些噪音不应被用于课程内容的总结。
    - 输出仍按之前的格式要求，不要保留时间戳标签，只把这些信息当作上下文辅助理解，不用说哪些来自转写哪些来自ppt，自然地合并录音转写和ppt中的知识，生成高质量笔记。"""
 
+class PaidApiRequiredError(RuntimeError):
+    """Free providers failed and this course is not allowed to use paid ones."""
+
+
 class Summarizer:
     """Course lecture summarizer with multi-provider fallback.
 
@@ -130,19 +134,26 @@ class Summarizer:
             )
         return result
 
-    def summarize(self, title: str, content: str) -> tuple[str, str]:
-        """Summarize lecture, trying providers in MODEL_PROVIDERS order.
+    def summarize(self, title: str, content: str,
+                  course_id: str | None = None) -> tuple[str, str]:
+        """Summarize a lecture using free quota first.
 
         Returns (summary, model_used) where model_used is "{provider}/{model}".
-
-        Raises:
-            RuntimeError: if all providers/models fail.
+        Paid providers are only attempted for courses explicitly allowlisted in
+        config.PAID_API_ALLOWED_COURSES. For every other course, exhaustion or
+        failure of the free providers raises PaidApiRequiredError before any
+        paid request is made.
         """
         if not content or not content.strip():
-            return ("（内容为空）", "")
+            return ("", "")
 
+        allow_paid = course_id in config.PAID_API_ALLOWED_COURSES
         errors = []
+        blocked_paid = []
         for provider in self.providers:
+            if not provider.get("free_quota", False) and not allow_paid:
+                blocked_paid.append(provider["name"])
+                continue
             client = self._clients[provider["name"]]
             for model in provider["models"]:
                 model_id = f"{provider['name']}/{model}"
@@ -154,6 +165,11 @@ class Summarizer:
                           f"{type(e).__name__}: {e}")
                     errors.append(f"{model_id}: {e}")
 
+        if blocked_paid:
+            raise PaidApiRequiredError(
+                f"Free API unavailable for course {course_id!r}; paused before "
+                f"paid provider(s): {', '.join(blocked_paid)}"
+            )
         raise RuntimeError(
             "All LLM models failed:\n" + "\n".join(errors)
         )
