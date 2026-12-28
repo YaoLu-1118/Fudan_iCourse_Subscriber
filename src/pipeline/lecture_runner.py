@@ -43,6 +43,7 @@ from typing import TYPE_CHECKING, Optional
 
 from src.ai import bucketer
 from src.pipeline.ppt_pipeline import PPTPipeline
+from src.ai.summarizer import PaidApiRequiredError
 from src.ai.transcriber import IncompleteAudioError, NoAudioStreamError
 from src.runtime import config
 
@@ -154,6 +155,7 @@ class LectureRunner:
 
         summary = self._summarize(
             sub_id, course_title, transcript, transcript_segments,
+            course_id=course_id,
         )
         if summary is None:
             self._release_audio(sub_id)
@@ -367,7 +369,8 @@ class LectureRunner:
             return None
 
     def _summarize(self, sub_id: str, course_title: str, transcript: str,
-                   transcript_segments: list[dict] | None) -> Optional[str]:
+                   transcript_segments: list[dict] | None,
+                   course_id: str = "") -> Optional[str]:
         try:
             kept_pages = self._db.get_done_ppt_pages(sub_id)
             prompt_text, mode = bucketer.assemble(
@@ -379,13 +382,18 @@ class LectureRunner:
                 f" — mode={mode}, prompt={len(prompt_text)} chars"
             )
             summary, model_used = self._summarizer.summarize(
-                course_title, prompt_text,
+                course_title, prompt_text, course_id=course_id,
             )
             self._reporter.info(
                 f"    [OK] Summary by {model_used}: {len(summary)} chars"
             )
             self._db.update_summary(sub_id, summary, model_used)
             return summary
+        except PaidApiRequiredError as e:
+            # The free API could not produce a summary. Do not count this as a
+            # failed lecture: keep cached work and stop before paid usage.
+            self._reporter.info(f"    [PAUSED] Paid API blocked: {e}")
+            raise
         except Exception as e:
             self._reporter.info(
                 f"    [FAIL] Summarization error: {type(e).__name__}: {e}"
