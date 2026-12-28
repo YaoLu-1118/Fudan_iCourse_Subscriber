@@ -23,7 +23,7 @@ from src.api.icourse import ICourseClient
 from src.pipeline.lecture_runner import LectureRunner
 from src.runtime.reporter import Reporter
 from src.runtime.scheduler import Scheduler
-from src.ai.summarizer import Summarizer
+from src.ai.summarizer import PaidApiRequiredError, Summarizer
 from src.ai.transcriber import Transcriber
 from src.api.webvpn import SecondFactorError, WebVPNSession
 
@@ -188,6 +188,10 @@ def _drive_lectures(client: ICourseClient, db: Database,
                     "date": lecture.get("date", ""),
                     "summary": summary,
                 })
+        except PaidApiRequiredError:
+            reporter.lecture_error(sub_id)
+            traceback.print_exc()
+            raise
         except Exception:
             reporter.lecture_error(sub_id)
             traceback.print_exc()
