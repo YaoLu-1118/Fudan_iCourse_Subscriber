@@ -36,7 +36,7 @@ USER_AGENT = (
 # Any other course stops the run before a paid provider is called.
 PAID_API_ALLOWED_COURSES = frozenset(
     c.strip()
-    for c in os.environ.get("PAID_API_ALLOWED_COURSES", "40102").split(",")
+    for c in os.environ.get("PAID_API_ALLOWED_COURSES", "40102,38058").split(",")
     if c.strip()
 )
 
